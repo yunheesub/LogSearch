@@ -1,0 +1,413 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline';" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>MCS LogViewer</title>
+  <meta name="author" content="7Jyk7Z2s7ISt" />
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <div id="app">
+    <!-- 사이드바 -->
+    <aside id="sidebar">
+      <div class="sidebar-header">
+        <div class="logo">
+          <span class="logo-icon">⚡</span>
+          <span class="logo-text">Log Viewer</span>
+        </div>
+      </div>
+
+      <nav class="sidebar-nav">
+        <button class="nav-btn active" data-tab="search" title="검색">
+          <span class="nav-icon">🔍</span><span class="nav-label">검색</span>
+        </button>
+        <button class="nav-btn" data-tab="stream" title="실시간">
+          <span class="nav-icon">📡</span><span class="nav-label">실시간</span>
+        </button>
+        <button class="nav-btn" data-tab="files" title="파일">
+          <span class="nav-icon">📁</span><span class="nav-label">파일</span>
+        </button>
+        <button class="nav-btn" data-tab="settings" title="설정">
+          <span class="nav-icon">⚙️</span><span class="nav-label">설정</span>
+        </button>
+      </nav>
+
+      <!-- 테마 토글 -->
+      <button id="btn-theme-toggle" class="nav-btn theme-toggle-btn" title="테마 전환">
+        <span class="nav-icon" id="theme-icon">☀️</span>
+        <span class="nav-label" id="theme-label">라이트</span>
+      </button>
+
+      <!-- ES 연결 상태 -->
+      <div id="es-status-badge" class="es-badge disconnected">
+        <span class="badge-dot"></span>
+        <span class="badge-text">ES 미연결</span>
+      </div>
+    </aside>
+
+    <!-- 메인 컨텐츠 -->
+    <main id="main">
+
+      <!-- ═══════════════ 검색 탭 ═══════════════ -->
+      <div id="tab-search" class="tab-content active">
+        <div class="tab-header">
+          <h2>로그 검색 <span class="subtitle">— Elasticsearch</span></h2>
+          <div class="header-actions">
+            <select id="index-select" class="select-sm">
+              <option value="mcs-logs-*">mcs-logs-* (전체)</option>
+            </select>
+            <button id="btn-refresh-search" class="btn btn-sm">새로고침</button>
+          </div>
+        </div>
+
+        <!-- 검색 바 -->
+        <div class="search-bar-container">
+          <div class="search-input-wrap">
+            <span class="search-icon">🔍</span>
+            <input id="search-query" type="text" placeholder="메시지, 로거, 스레드 검색..." class="search-input" />
+            <button id="btn-search" class="btn btn-primary">검색</button>
+          </div>
+
+          <div class="filter-row">
+            <!-- 레벨 필터 -->
+            <div class="filter-group">
+              <span class="filter-label">레벨</span>
+              <div class="level-badges">
+                <label class="level-badge trace"><input type="checkbox" value="TRACE" class="level-cb"> TRACE</label>
+                <label class="level-badge debug"><input type="checkbox" value="DEBUG" class="level-cb"> DEBUG</label>
+                <label class="level-badge info checked"><input type="checkbox" value="INFO" class="level-cb" checked> INFO</label>
+                <label class="level-badge warn checked"><input type="checkbox" value="WARN" class="level-cb" checked> WARN</label>
+                <label class="level-badge error checked"><input type="checkbox" value="ERROR" class="level-cb" checked> ERROR</label>
+              </div>
+            </div>
+
+            <!-- 소스 필터 -->
+            <div class="filter-group">
+              <span class="filter-label">소스</span>
+              <label class="tag-badge"><input type="checkbox" value="MCS_SERVICE" class="source-cb" checked> SERVICE</label>
+              <label class="tag-badge"><input type="checkbox" value="MCS_UI" class="source-cb" checked> UI</label>
+            </div>
+
+            <!-- 시간 범위 -->
+            <div class="filter-group">
+              <span class="filter-label">기간</span>
+              <select id="time-range" class="select-sm">
+                <option value="">전체</option>
+                <option value="15m">최근 15분</option>
+                <option value="1h" selected>최근 1시간</option>
+                <option value="6h">최근 6시간</option>
+                <option value="24h">최근 24시간</option>
+                <option value="7d">최근 7일</option>
+                <option value="custom">직접 입력</option>
+              </select>
+            </div>
+
+            <div id="custom-time-range" class="filter-group hidden">
+              <input type="datetime-local" id="time-from" class="input-sm" />
+              <span>~</span>
+              <input type="datetime-local" id="time-to" class="input-sm" />
+            </div>
+
+            <!-- 정렬: 항상 최신순 (최근 로그 상단 고정) -->
+            <div class="filter-group ml-auto">
+              <span class="filter-label" style="color:var(--accent)">↑ 최신순 고정</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- 결과 통계 -->
+        <div id="search-stats" class="search-stats hidden">
+          <span id="stat-total"></span>
+          <div id="level-agg" class="agg-badges"></div>
+        </div>
+
+        <!-- 로그 테이블 -->
+        <div class="log-table-container" id="log-table-container">
+          <div id="log-empty" class="empty-state">
+            <div class="empty-icon">🔍</div>
+            <p>Elasticsearch에 연결하고 검색하세요</p>
+            <button class="btn btn-outline" onclick="switchTab('settings')">ES 연결 설정</button>
+          </div>
+          <table id="log-table" class="log-table hidden">
+            <thead>
+              <tr>
+                <th style="width:160px">시간</th>
+                <th style="width:60px">레벨</th>
+                <th style="width:100px">소스</th>
+                <th style="width:120px">스레드</th>
+                <th style="width:200px">로거</th>
+                <th>메시지</th>
+              </tr>
+            </thead>
+            <tbody id="log-tbody"></tbody>
+          </table>
+        </div>
+
+        <!-- 페이지네이션 -->
+        <div id="pagination" class="pagination hidden">
+          <button id="btn-prev" class="btn btn-sm" disabled>이전</button>
+          <span id="page-info"></span>
+          <button id="btn-next" class="btn btn-sm">다음</button>
+        </div>
+      </div>
+
+      <!-- ═══════════════ 실시간 탭 ═══════════════ -->
+      <div id="tab-stream" class="tab-content">
+        <div class="tab-header">
+          <h2>실시간 로그 <span class="subtitle">— File Tail</span></h2>
+          <div class="header-actions">
+            <button id="btn-open-watch-file" class="btn btn-sm">파일 선택</button>
+            <button id="btn-clear-stream" class="btn btn-sm btn-danger">클리어</button>
+            <label class="toggle-wrap">
+              <input type="checkbox" id="toggle-autoscroll" checked />
+              <span>자동 스크롤</span>
+            </label>
+            <label class="toggle-wrap">
+              <input type="checkbox" id="toggle-stream-errors-only" />
+              <span>ERROR만</span>
+            </label>
+          </div>
+        </div>
+
+        <div id="stream-info-bar" class="info-bar hidden">
+          <span id="stream-file-path" class="file-path"></span>
+          <span id="stream-count" class="count-badge">0 줄</span>
+          <button id="btn-stop-watch" class="btn btn-sm btn-danger">감시 중지</button>
+        </div>
+
+        <div id="stream-log-container" class="stream-container">
+          <div id="stream-empty" class="empty-state">
+            <div class="empty-icon">📡</div>
+            <p>로그 파일을 선택하면 실시간으로 표시됩니다</p>
+          </div>
+          <div id="stream-log" class="stream-log hidden"></div>
+        </div>
+      </div>
+
+      <!-- ═══════════════ 파일 탭 ═══════════════ -->
+      <div id="tab-files" class="tab-content">
+        <div class="tab-header">
+          <h2>파일 로딩 <span class="subtitle">— Local Files</span></h2>
+          <div class="header-actions">
+            <button id="btn-refresh-files" class="btn btn-sm" title="마지막으로 열었던 파일/폴더 다시 로드">새로고침</button>
+            <button id="btn-open-file" class="btn btn-sm">파일 열기</button>
+            <button id="btn-open-folder" class="btn btn-sm">폴더 열기</button>
+            <button id="btn-index-to-es" class="btn btn-primary btn-sm" disabled>ES에 인덱싱</button>
+          </div>
+        </div>
+
+        <div id="file-search-bar" class="search-bar-container hidden">
+          <div class="search-input-wrap">
+            <span class="search-icon">🔍</span>
+            <input id="file-search-query" type="text" placeholder="로컬 로그 내 검색 (Ctrl+F)..." class="search-input" />
+          </div>
+          <div class="filter-row">
+            <div class="filter-group">
+              <span class="filter-label">레벨</span>
+              <div class="level-badges">
+                <label class="level-badge trace"><input type="checkbox" value="TRACE" class="file-level-cb"> TRACE</label>
+                <label class="level-badge debug"><input type="checkbox" value="DEBUG" class="file-level-cb"> DEBUG</label>
+                <label class="level-badge info checked"><input type="checkbox" value="INFO" class="file-level-cb" checked> INFO</label>
+                <label class="level-badge warn checked"><input type="checkbox" value="WARN" class="file-level-cb" checked> WARN</label>
+                <label class="level-badge error checked"><input type="checkbox" value="ERROR" class="file-level-cb" checked> ERROR</label>
+              </div>
+            </div>
+            <div class="filter-group ml-auto">
+              <span id="file-stats" class="subtle"></span>
+            </div>
+          </div>
+        </div>
+
+        <div id="file-list" class="file-list hidden"></div>
+
+        <div id="file-log-container" class="log-table-container">
+          <div id="file-empty" class="empty-state">
+            <div class="empty-icon">📁</div>
+            <p>로그 파일 또는 폴더를 열어주세요</p>
+            <small class="subtle">.log, .log.gz 파일 지원</small>
+          </div>
+          <table id="file-log-table" class="log-table hidden">
+            <thead>
+              <tr>
+                <th style="width:40px">#</th>
+                <th style="width:160px">시간</th>
+                <th style="width:60px">레벨</th>
+                <th style="width:120px">스레드</th>
+                <th style="width:200px">로거</th>
+                <th>메시지</th>
+              </tr>
+            </thead>
+            <tbody id="file-log-tbody"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <!-- ═══════════════ 설정 탭 ═══════════════ -->
+      <div id="tab-settings" class="tab-content">
+        <div class="tab-header">
+          <h2>설정</h2>
+        </div>
+
+        <div class="settings-container">
+          <!-- ES 연결 설정 -->
+          <section class="settings-section">
+            <h3>Elasticsearch 연결</h3>
+            <div class="form-grid">
+              <label class="form-label">Host URL</label>
+              <input id="es-host" type="text" class="form-input" value="http://localhost:9200" placeholder="http://localhost:9200" />
+
+              <label class="form-label">Username (선택)</label>
+              <input id="es-username" type="text" class="form-input" placeholder="elastic" />
+
+              <label class="form-label">Password (선택)</label>
+              <input id="es-password" type="password" class="form-input" placeholder="••••••••" />
+
+              <label class="form-label">API Key (선택)</label>
+              <input id="es-apikey" type="password" class="form-input" placeholder="Base64 encoded API Key" />
+
+              <label class="form-label">기본 인덱스</label>
+              <input id="es-index" type="text" class="form-input" value="mcs-logs-*" />
+            </div>
+            <div class="form-actions">
+              <button id="btn-es-connect" class="btn btn-primary">연결</button>
+              <button id="btn-es-disconnect" class="btn btn-danger">연결 해제</button>
+              <span id="es-connect-result" class="form-result"></span>
+            </div>
+          </section>
+
+          <!-- ELK 도움말 -->
+          <section class="settings-section">
+            <h3>ELK 스택 빠른 시작</h3>
+            <div class="quickstart-box">
+              <p>Docker로 로컬 ELK 스택을 실행하려면:</p>
+              <div class="code-block">
+                <code>cd elk/</code><br>
+                <code>docker-compose up -d</code><br>
+                <code># Elasticsearch: http://localhost:9200</code><br>
+                <code># Kibana: http://localhost:5601</code>
+              </div>
+              <div class="code-block mt-8">
+                <code># Filebeat로 로그 수집:</code><br>
+                <code>filebeat -c config/filebeat.yml</code>
+              </div>
+              <button class="btn btn-outline btn-sm mt-8" id="btn-open-kibana">Kibana 열기</button>
+            </div>
+          </section>
+
+          <!-- 로그 파싱 패턴 -->
+          <section class="settings-section">
+            <h3>로그 파싱 패턴</h3>
+            <p class="settings-desc">파일 탭과 실시간 탭에서 사용할 파싱 패턴을 선택하세요. 패턴은 Named Capture Group 정규식으로 정의합니다.<br>
+              필수 그룹: <code>(?&lt;timestamp&gt;...)</code>, <code>(?&lt;level&gt;...)</code>, <code>(?&lt;message&gt;...)</code><br>
+              선택 그룹: <code>(?&lt;pid&gt;...)</code>, <code>(?&lt;thread&gt;...)</code>, <code>(?&lt;logger&gt;...)</code>, <code>(?&lt;appName&gt;...)</code>
+            </p>
+
+            <!-- 패턴 목록 -->
+            <div id="pattern-list" class="pattern-list"></div>
+
+            <!-- 패턴 추가/편집 폼 -->
+            <div id="pattern-form" class="pattern-form hidden">
+              <div class="form-grid">
+                <label class="form-label">패턴 이름</label>
+                <input id="pattern-name" type="text" class="form-input" placeholder="예: 사내 커스텀 로그" />
+
+                <label class="form-label">정규식 (Named Groups)</label>
+                <textarea id="pattern-regex" class="form-input pattern-regex-input" rows="4"
+                  placeholder="예: ^\[(?&lt;timestamp&gt;\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}\.\d{3})\]\[(?&lt;pid&gt;\d+)\]\[(?&lt;thread&gt;[^\]]+)\]\[(?&lt;level&gt;TRACE|DEBUG|INFO|WARN|ERROR)\]\[(?&lt;logger&gt;[^\]]+)\]\[[^\]]*\]\[(?&lt;message&gt;[^\]]*)\]"></textarea>
+              </div>
+
+              <!-- 패턴 테스트 -->
+              <div class="pattern-test-area">
+                <label class="form-label">테스트 로그 라인</label>
+                <input id="pattern-test-input" type="text" class="form-input"
+                  placeholder="실제 로그 라인을 붙여넣어 테스트하세요" />
+                <button id="btn-pattern-test" class="btn btn-sm btn-outline">테스트</button>
+                <div id="pattern-test-result" class="pattern-test-result hidden"></div>
+              </div>
+
+              <div class="form-actions">
+                <button id="btn-pattern-save" class="btn btn-primary">저장</button>
+                <button id="btn-pattern-cancel" class="btn btn-sm">취소</button>
+                <span id="pattern-form-result" class="form-result"></span>
+              </div>
+            </div>
+
+            <div class="form-actions" id="pattern-add-action">
+              <button id="btn-pattern-add" class="btn btn-sm btn-outline">+ 패턴 추가</button>
+            </div>
+          </section>
+
+          <!-- 표시 설정 -->
+          <section class="settings-section">
+            <h3>표시 설정</h3>
+            <div class="form-grid">
+              <label class="form-label">테마</label>
+              <div class="theme-options">
+                <label class="theme-option-btn">
+                  <input type="radio" name="theme" value="dark" checked> 🌙 다크
+                </label>
+                <label class="theme-option-btn">
+                  <input type="radio" name="theme" value="light"> ☀️ 라이트
+                </label>
+              </div>
+
+              <label class="form-label">페이지당 로그 수</label>
+              <select id="page-size" class="form-input">
+                <option value="50">50</option>
+                <option value="100" selected>100</option>
+                <option value="200">200</option>
+                <option value="500">500</option>
+              </select>
+
+              <label class="form-label">폰트</label>
+              <select id="font-family" class="form-input">
+                <option value="system">시스템 기본 (SF Mono / Consolas)</option>
+                <option value="consolas">Consolas</option>
+                <option value="cascadia">Cascadia Code</option>
+                <option value="d2coding">D2Coding</option>
+                <option value="nanum">나눔고딕코딩</option>
+                <option value="jetbrains">JetBrains Mono</option>
+                <option value="courier">Courier New</option>
+              </select>
+
+              <label class="form-label">폰트 크기</label>
+              <select id="font-size" class="form-input">
+                <option value="11px">11px</option>
+                <option value="12px">12px</option>
+                <option value="13px" selected>13px (기본)</option>
+                <option value="14px">14px</option>
+                <option value="15px">15px</option>
+                <option value="16px">16px</option>
+              </select>
+            </div>
+            <div class="form-actions">
+              <button id="btn-save-settings" class="btn btn-primary">저장</button>
+              <span id="settings-result" class="form-result"></span>
+            </div>
+          </section>
+        </div>
+      </div>
+
+    </main>
+
+    <!-- 로그 상세 모달 -->
+    <div id="log-detail-modal" class="modal hidden">
+      <div class="modal-backdrop" id="modal-backdrop"></div>
+      <div class="modal-content">
+        <div class="modal-header">
+          <h3>로그 상세</h3>
+          <button class="modal-close" id="modal-close">✕</button>
+        </div>
+        <div id="modal-body" class="modal-body"></div>
+      </div>
+    </div>
+
+    <!-- 토스트 알림 -->
+    <div id="toast-container"></div>
+  </div>
+
+  <script src="app.js"></script>
+</body>
+</html>

@@ -1,0 +1,111 @@
+# ════════════════════════════════════════════════════
+#  MCS Filebeat 설정
+#  MCS_SERVICE / MCS_UI 로그를 Logstash로 전송
+# ════════════════════════════════════════════════════
+
+filebeat.inputs:
+  # MCS_SERVICE 로그
+  - type: log
+    id: mcs-service
+    enabled: true
+    paths:
+      - /Users/yunheesub/MCS_SERVICE_LOG/*.log
+      # Windows: - C:\MCS_SERVICE_LOG\*.log
+    fields:
+      source: MCS_SERVICE
+    fields_under_root: false
+    multiline:
+      type: pattern
+      # Spring Boot 로그 시작 패턴 (날짜로 시작)
+      pattern: '^\d{4}-\d{2}-\d{2}'
+      negate: true
+      match: after
+      max_lines: 50
+      timeout: 5s
+    encoding: utf-8
+    scan_frequency: 5s
+    close_inactive: 5m
+
+  # MCS_UI 로그 (있을 경우)
+  - type: log
+    id: mcs-ui
+    enabled: true
+    paths:
+      - /Users/yunheesub/MCS_UI/**/*.log
+      # Windows: - C:\MCS_UI\**\*.log
+    fields:
+      source: MCS_UI
+    fields_under_root: false
+    multiline:
+      type: pattern
+      pattern: '^\d{4}-\d{2}-\d{2}'
+      negate: true
+      match: after
+      max_lines: 50
+    encoding: utf-8
+
+  # 압축 로그 파일도 읽기 (gz)
+  - type: log
+    id: mcs-service-gz
+    enabled: false   # 필요시 true로 변경
+    paths:
+      - /Users/yunheesub/MCS_SERVICE_LOG/*.log.gz
+    fields:
+      source: MCS_SERVICE
+    fields_under_root: false
+
+# ─────────────────────────────────────────
+# 출력 설정
+# ─────────────────────────────────────────
+
+# Logstash로 전송 (권장 - 파싱/변환 가능)
+output.logstash:
+  hosts: ["localhost:5044"]
+  bulk_max_size: 1024
+  worker: 2
+
+# 또는 Elasticsearch 직접 전송 (Logstash 없이)
+# output.elasticsearch:
+#   hosts: ["http://localhost:9200"]
+#   index: "mcs-logs-%{+yyyy.MM.dd}"
+#   username: ""
+#   password: ""
+
+# ─────────────────────────────────────────
+# 프로세서 (경량 변환)
+# ─────────────────────────────────────────
+processors:
+  - add_host_metadata:
+      when.not.contains.tags: forwarded
+  - add_cloud_metadata: ~
+  - decode_json_fields:
+      fields: ["message"]
+      process_array: false
+      max_depth: 1
+      target: ""
+      overwrite_keys: false
+      when:
+        regexp:
+          message: '^\{'
+
+# ─────────────────────────────────────────
+# 일반 설정
+# ─────────────────────────────────────────
+name: "mcs-filebeat"
+
+logging.level: info
+logging.to_files: true
+logging.files:
+  path: /var/log/filebeat
+  name: filebeat
+  keepfiles: 7
+  permissions: 0644
+
+# 대시보드 설정
+setup.kibana:
+  host: "localhost:5601"
+
+# ILM 설정 (Elasticsearch 직접 전송 시)
+# setup.ilm.enabled: true
+# setup.ilm.rollover_alias: "mcs-logs"
+# setup.ilm.pattern: "{now/d}-000001"

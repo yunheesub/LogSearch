@@ -1,0 +1,331 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline';" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>도움말</title>
+  <style>
+    :root {
+      --bg:         #0f172a;
+      --bg-surface: #1e293b;
+      --bg-card:    #243047;
+      --bg-hover:   #2d3f5c;
+      --border:     #334155;
+      --text:       #e2e8f0;
+      --text-muted: #94a3b8;
+      --accent:     #3b82f6;
+      --accent-lt:  #60a5fa;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      background: var(--bg);
+      color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Malgun Gothic', sans-serif;
+      font-size: 14px;
+      line-height: 1.75;
+    }
+
+    /* ── 레이아웃 ── */
+    #app { display: flex; height: 100vh; }
+
+    #toc {
+      width: 220px;
+      min-width: 220px;
+      background: var(--bg-surface);
+      border-right: 1px solid var(--border);
+      padding: 20px 0;
+      overflow-y: auto;
+      position: sticky;
+      top: 0;
+      height: 100vh;
+    }
+    #toc h2 {
+      font-size: 11px;
+      font-weight: 600;
+      letter-spacing: .08em;
+      text-transform: uppercase;
+      color: var(--text-muted);
+      padding: 0 16px 10px;
+    }
+    .toc-item {
+      display: block;
+      padding: 5px 16px;
+      font-size: 13px;
+      color: var(--text-muted);
+      cursor: pointer;
+      border-left: 2px solid transparent;
+      text-decoration: none;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      transition: color .12s, border-color .12s;
+    }
+    .toc-item:hover { color: var(--text); }
+    .toc-item.active { color: var(--accent-lt); border-left-color: var(--accent); }
+    .toc-item.lvl-2 { padding-left: 28px; font-size: 12px; }
+    .toc-item.lvl-3 { padding-left: 40px; font-size: 11px; }
+
+    #content-wrap {
+      flex: 1;
+      overflow-y: auto;
+      padding: 36px 48px 60px;
+    }
+
+    /* ── 마크다운 콘텐츠 ── */
+    .md h1 {
+      font-size: 22px;
+      color: #f1f5f9;
+      border-bottom: 1px solid var(--border);
+      padding-bottom: 10px;
+      margin: 0 0 18px;
+    }
+    .md h2 {
+      font-size: 17px;
+      color: #f1f5f9;
+      margin: 32px 0 12px;
+      padding-top: 4px;
+    }
+    .md h3 {
+      font-size: 14px;
+      color: var(--accent-lt);
+      margin: 22px 0 8px;
+    }
+    .md p { margin: 8px 0; }
+    .md strong { color: #f1f5f9; }
+
+    .md code {
+      background: var(--bg-card);
+      color: #7dd3fc;
+      padding: 1px 5px;
+      border-radius: 3px;
+      font-family: 'SFMono-Regular', Consolas, 'Courier New', monospace;
+      font-size: 12px;
+    }
+    .md pre {
+      background: var(--bg-surface);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 14px 16px;
+      overflow-x: auto;
+      margin: 10px 0 14px;
+    }
+    .md pre code {
+      background: none;
+      padding: 0;
+      color: #94a3b8;
+      font-size: 12px;
+      line-height: 1.6;
+    }
+
+    .md table {
+      width: 100%;
+      border-collapse: collapse;
+      margin: 12px 0 16px;
+      font-size: 13px;
+    }
+    .md th {
+      background: var(--bg-card);
+      color: var(--accent-lt);
+      text-align: left;
+      padding: 8px 12px;
+      border-bottom: 2px solid var(--border);
+      white-space: nowrap;
+    }
+    .md td {
+      padding: 7px 12px;
+      border-bottom: 1px solid var(--border);
+    }
+    .md tr:hover td { background: var(--bg-hover); }
+
+    .md ul { margin: 8px 0 10px; padding-left: 22px; }
+    .md li { margin: 4px 0; }
+
+    .md hr {
+      border: none;
+      border-top: 1px solid var(--border);
+      margin: 28px 0;
+    }
+
+    /* ── 로딩 ── */
+    #loading {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      height: 100%;
+      color: var(--text-muted);
+      font-size: 14px;
+      gap: 10px;
+    }
+    .spinner {
+      width: 18px; height: 18px;
+      border: 2px solid var(--border);
+      border-top-color: var(--accent);
+      border-radius: 50%;
+      animation: spin .7s linear infinite;
+    }
+    @keyframes spin { to { transform: rotate(360deg); } }
+
+    /* ── 스크롤바 ── */
+    ::-webkit-scrollbar { width: 5px; height: 5px; }
+    ::-webkit-scrollbar-track { background: transparent; }
+    ::-webkit-scrollbar-thumb { background: var(--border); border-radius: 3px; }
+  </style>
+</head>
+<body>
+  <div id="app">
+    <nav id="toc">
+      <h2>목차</h2>
+      <div id="toc-list"></div>
+    </nav>
+    <div id="content-wrap">
+      <div id="loading"><div class="spinner"></div> 로딩 중...</div>
+      <div id="content" class="md" style="display:none"></div>
+    </div>
+  </div>
+
+  <script>
+    // ── 마크다운 → HTML 변환기 ──────────────────────
+    function esc(s) {
+      return String(s)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;');
+    }
+
+    function inline(text) {
+      return esc(text)
+        .replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>')
+        .replace(/`([^`]+)`/g, '<code>$1</code>');
+    }
+
+    function renderMarkdown(src) {
+      const lines = src.split('\n');
+      const out = [];
+      let i = 0;
+
+      while (i < lines.length) {
+        const line = lines[i];
+
+        // 펜스 코드블록
+        if (line.startsWith('```')) {
+          const lang = esc(line.slice(3).trim() || 'text');
+          const code = [];
+          i++;
+          while (i < lines.length && !lines[i].startsWith('```')) {
+            code.push(esc(lines[i]));
+            i++;
+          }
+          i++;
+          out.push(`<pre><code class="lang-${lang}">${code.join('\n')}</code></pre>`);
+          continue;
+        }
+
+        // 표 (헤더 다음 줄이 구분선인 경우)
+        if (/^\|.+\|/.test(line) && i + 1 < lines.length && /^\|[-:| ]+\|/.test(lines[i + 1])) {
+          const ths = line.split('|').slice(1, -1)
+            .map(h => `<th>${inline(h.trim())}</th>`).join('');
+          i += 2;
+          const rows = [];
+          while (i < lines.length && /^\|.+\|/.test(lines[i])) {
+            const tds = lines[i].split('|').slice(1, -1)
+              .map(c => `<td>${inline(c.trim())}</td>`).join('');
+            rows.push(`<tr>${tds}</tr>`);
+            i++;
+          }
+          out.push(`<table><thead><tr>${ths}</tr></thead><tbody>${rows.join('')}</tbody></table>`);
+          continue;
+        }
+
+        // 제목
+        const hm = line.match(/^(#{1,3}) (.+)/);
+        if (hm) {
+          const lvl = hm[1].length;
+          const id = 'h-' + out.length;
+          out.push(`<h${lvl} id="${id}">${inline(hm[2])}</h${lvl}>`);
+          i++;
+          continue;
+        }
+
+        // 구분선
+        if (/^---+$/.test(line.trim())) {
+          out.push('<hr>');
+          i++;
+          continue;
+        }
+
+        // 목록
+        if (/^- /.test(line)) {
+          const items = [];
+          while (i < lines.length && /^- /.test(lines[i])) {
+            items.push(`<li>${inline(lines[i].slice(2))}</li>`);
+            i++;
+          }
+          out.push(`<ul>${items.join('')}</ul>`);
+          continue;
+        }
+
+        // 빈 줄
+        if (!line.trim()) { i++; continue; }
+
+        // 일반 단락
+        out.push(`<p>${inline(line)}</p>`);
+        i++;
+      }
+
+      return out.join('\n');
+    }
+
+    // ── 목차 생성 ──────────────────────────────────
+    function buildToc(contentEl) {
+      const tocList = document.getElementById('toc-list');
+      const headings = contentEl.querySelectorAll('h1, h2, h3');
+
+      headings.forEach((h, idx) => {
+        if (!h.id) h.id = 'h-auto-' + idx;
+        const item = document.createElement('a');
+        item.className = 'toc-item lvl-' + h.tagName[1];
+        item.textContent = h.textContent;
+        item.href = '#' + h.id;
+        item.addEventListener('click', (e) => {
+          e.preventDefault();
+          h.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        });
+        tocList.appendChild(item);
+      });
+
+      // 스크롤 위치에 따라 활성 항목 표시
+      const wrap = document.getElementById('content-wrap');
+      wrap.addEventListener('scroll', () => {
+        const scrollY = wrap.scrollTop;
+        let active = null;
+        headings.forEach(h => {
+          if (h.offsetTop - 80 <= scrollY) active = h.id;
+        });
+        tocList.querySelectorAll('.toc-item').forEach(a => {
+          a.classList.toggle('active', a.getAttribute('href') === '#' + active);
+        });
+      }, { passive: true });
+    }
+
+    // ── 초기화 ─────────────────────────────────────
+    window.addEventListener('DOMContentLoaded', async () => {
+      const res = await window.electronAPI.getHelpContent();
+      const loading = document.getElementById('loading');
+      const content = document.getElementById('content');
+
+      if (!res.success || !res.content) {
+        loading.innerHTML = 'README.md 파일을 불러올 수 없습니다.';
+        return;
+      }
+
+      content.innerHTML = renderMarkdown(res.content);
+      loading.style.display = 'none';
+      content.style.display = 'block';
+      buildToc(content);
+    });
+  </script>
+</body>
+</html>

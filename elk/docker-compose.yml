@@ -1,0 +1,87 @@
+version: "3.8"
+
+# MCS Log Viewer - ELK Stack
+# 사용법: docker-compose up -d
+# Elasticsearch: http://localhost:9200
+# Kibana:        http://localhost:5601
+
+services:
+  elasticsearch:
+    image: docker.elastic.co/elasticsearch/elasticsearch:8.14.0
+    container_name: mcs-elasticsearch
+    environment:
+      - node.name=mcs-es01
+      - cluster.name=mcs-logs-cluster
+      - discovery.type=single-node
+      - xpack.security.enabled=false # 개발환경: 인증 비활성화
+      - xpack.security.http.ssl.enabled=false
+      - bootstrap.memory_lock=true
+    ulimits:
+      memlock:
+        soft: -1
+        hard: -1
+    volumes:
+      - es-data:/usr/share/elasticsearch/data
+    ports:
+      - "9200:9200"
+      - "9300:9300"
+    networks:
+      - elk
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:9200/_cluster/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+
+  kibana:
+    image: docker.elastic.co/kibana/kibana:8.14.0
+    container_name: mcs-kibana
+    environment:
+      - ELASTICSEARCH_HOSTS=http://elasticsearch:9200
+      - xpack.security.enabled=false
+    ports:
+      - "5601:5601"
+    networks:
+      - elk
+    depends_on:
+      elasticsearch:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:5601/api/status"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+
+  logstash:
+    image: docker.elastic.co/logstash/logstash:8.14.0
+    container_name: mcs-logstash
+    volumes:
+      - ../config/logstash.pipeline.conf:/usr/share/logstash/pipeline/logstash.conf:ro
+      - ../config/logstash.yml:/usr/share/logstash/config/logstash.yml:ro
+      - mcs-logs:/var/log/mcs:ro # 로그 디렉토리 마운트
+    ports:
+      - "5000:5000" # TCP JSON input (logstash-logback-encoder)
+      - "5044:5044" # Beats input
+      - "9600:9600" # Logstash API
+    networks:
+      - elk
+    depends_on:
+      elasticsearch:
+        condition: service_healthy
+    environment:
+      - LS_JAVA_OPTS=-Xmx256m -Xms256m
+
+volumes:
+  es-data:
+    driver: local
+  mcs-logs:
+    driver: local
+    driver_opts:
+      type: none
+      o: bind
+      # 실제 로그 경로로 변경하세요
+      device: /Users/yunheesub/MCS_SERVICE_LOG
+
+networks:
+  elk:
+    driver: bridge
